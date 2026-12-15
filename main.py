@@ -14,7 +14,7 @@ WORN = re.compile(r"\b(alarm|traffic|overslept|oversleep|slept in|snooze)\b", re
 # (angle, excuse), ranked best first by the judge's criteria in order:
 # one-line excuse for the call > believable this morning > laugh > tight > fresh.
 CANDIDATES = [
-    ("stale meeting link", "I was on at 8:58, in last week's link, alone for 40 minutes, wondering where you all were."),
+    ("stale meeting link", "Joined at 8:58 via last week's link and sat alone for 40 minutes thinking you were all late."),
     ("locked out", "Locked out on the balcony in a towel from 8:52 to 9:41, watching your call ring through the glass."),
     ("plumber", "The plumber shut off the water at 8:55 and asked me to hold a pipe; I am still holding the pipe."),
     ("pigeon", "A pigeon got into the kitchen at 8:56 and we've agreed I stay in the bathroom until it leaves."),
@@ -29,11 +29,21 @@ def passes_gate(text: str) -> bool:
     return 1 <= len(text) <= CAP and text.strip() != "" and "\n" not in text
 
 
+SWEET_SPOT = range(55, 96)            # bytes: short lines win pairwise reads
+ARTEFACT = re.compile(r"\b\d{1,2}(:\d{2})?\b")  # an exact time or count on the page
+
+
+def fit(text: str) -> int:
+    """Soft score: 2 = in the length sweet spot with an exact artefact."""
+    return (len(text.encode("utf-8")) in SWEET_SPOT) + bool(ARTEFACT.search(text))
+
+
 def pick(candidates):
-    for _angle, text in candidates:
-        if passes_gate(text) and not WORN.search(text):
-            return text
-    raise SystemExit("no candidate passed the gate")
+    eligible = [t for _a, t in candidates if passes_gate(t) and not WORN.search(t)]
+    if not eligible:
+        raise SystemExit("no candidate passed the gate")
+    # Stable sort: editorial order breaks ties, soft fit only demotes weak lines.
+    return sorted(eligible, key=fit, reverse=True)[0]
 
 
 def main() -> None:
